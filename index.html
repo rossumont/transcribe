@@ -140,6 +140,7 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
         <option value="es-MX" data-i="L_esMX">Spanish (Mexico)</option>
         <option value="ja-JP" data-i="L_ja">Japanese</option>
       </select>
+      <button class="btn" id="audBtn" onclick="toggleSaveAudio()"></button>
       <button class="btn" onclick="openSpk()">🗣 <span data-i="speakers">Speakers</span></button>
       <button class="btn" onclick="document.getElementById('file').click()">⬆ <span data-i="upload">Upload audio</span></button>
       <input type="file" id="file" accept="audio/*,video/*" hidden onchange="onFile(this)">
@@ -220,7 +221,7 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
 <script>
 // ---------- language ----------
 const T = {
- en:{app:"Transcribe",sub:"Live speech-to-text notes",upLang:"Language",L_enUS:"English (US)",L_enGB:"English (UK)",L_enAU:"English (Australia)",L_enIN:"English (India)",L_zhCN:"Chinese (Mandarin, Simplified)",L_zhTW:"Chinese (Taiwan, Traditional)",L_esES:"Spanish (Spain)",L_esMX:"Spanish (Mexico)",L_ja:"Japanese",newNote:"New note",untitled:"Untitled note",search:"Search transcript…",
+ en:{app:"Transcribe",sub:"Live speech-to-text notes",upLang:"Language",audOn:"🎙 Save audio: On",audOff:"🎙 Save audio: Off",L_enUS:"English (US)",L_enGB:"English (UK)",L_enAU:"English (Australia)",L_enIN:"English (India)",L_zhCN:"Chinese (Mandarin, Simplified)",L_zhTW:"Chinese (Taiwan, Traditional)",L_esES:"Spanish (Spain)",L_esMX:"Spanish (Mexico)",L_ja:"Japanese",newNote:"New note",untitled:"Untitled note",search:"Search transcript…",
   hl:"Highlights",speakers:"Speakers",upload:"Upload audio",export:"Export",txt:"Text file (.txt)",srt:"Subtitles (.srt)",copy:"Copy all text",
   audioDl:"Download audio",addSpk:"Add speaker",done:"Done",upTitle:"Transcribe audio file",
   upInfo:"Runs entirely on this device. The first time, the speech model is downloaded (once) — then it is reused.",
@@ -235,7 +236,7 @@ const T = {
   elapsed:"Elapsed",newRecQ:"This note already has text. Start a new note for this recording?",
   netLost:"Speech service unavailable (needs internet). Recording paused.",listening:"Listening…",paused:"Paused",
   fileNote:"Uploaded",inApp:"You opened this inside another app (e.g. Messenger). Downloads may not work and notes saved here stay inside that app. Tap ••• (top right) → Open in Safari."},
- th:{app:"ถอดเสียง",sub:"แปลงเสียงพูดเป็นข้อความแบบสด",upLang:"ภาษา",L_enUS:"อังกฤษ (อเมริกัน)",L_enGB:"อังกฤษ (บริติช)",L_enAU:"อังกฤษ (ออสเตรเลีย)",L_enIN:"อังกฤษ (อินเดีย)",L_zhCN:"จีน (จีนกลาง ตัวย่อ)",L_zhTW:"จีน (ไต้หวัน ตัวเต็ม)",L_esES:"สเปน (สเปน)",L_esMX:"สเปน (เม็กซิโก)",L_ja:"ญี่ปุ่น",newNote:"โน้ตใหม่",untitled:"โน้ตไม่มีชื่อ",search:"ค้นหาในข้อความ…",
+ th:{app:"ถอดเสียง",sub:"แปลงเสียงพูดเป็นข้อความแบบสด",upLang:"ภาษา",audOn:"🎙 เก็บเสียง: เปิด",audOff:"🎙 เก็บเสียง: ปิด",L_enUS:"อังกฤษ (อเมริกัน)",L_enGB:"อังกฤษ (บริติช)",L_enAU:"อังกฤษ (ออสเตรเลีย)",L_enIN:"อังกฤษ (อินเดีย)",L_zhCN:"จีน (จีนกลาง ตัวย่อ)",L_zhTW:"จีน (ไต้หวัน ตัวเต็ม)",L_esES:"สเปน (สเปน)",L_esMX:"สเปน (เม็กซิโก)",L_ja:"ญี่ปุ่น",newNote:"โน้ตใหม่",untitled:"โน้ตไม่มีชื่อ",search:"ค้นหาในข้อความ…",
   hl:"ไฮไลต์",speakers:"ผู้พูด",upload:"อัปโหลดไฟล์เสียง",export:"ส่งออก",txt:"ไฟล์ข้อความ (.txt)",srt:"ไฟล์ซับไตเติล (.srt)",copy:"คัดลอกข้อความทั้งหมด",
   audioDl:"ดาวน์โหลดเสียง",addSpk:"เพิ่มผู้พูด",done:"เสร็จ",upTitle:"ถอดเสียงจากไฟล์",
   upInfo:"ประมวลผลในเครื่องนี้ทั้งหมด ครั้งแรกจะดาวน์โหลดโมเดลเสียง (ครั้งเดียว) ครั้งต่อไปใช้ซ้ำได้เลย",
@@ -259,7 +260,7 @@ function applyLang(){
   document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
   document.getElementById('langBtn').textContent = lang==='en' ? 'ไทย' : 'EN';
   if(IN_APP) showWarn(t('inApp')); else if(!SR) showWarn(t('noSR'));
-  renderList(); render(); updSpkBtn();
+  renderList(); render(); updSpkBtn(); updAudBtn();
 }
 function toggleLang(){ lang = lang==='en'?'th':'en'; localStorage.setItem('tr_lang',lang); applyLang(); }
 
@@ -381,6 +382,10 @@ function closeSpk(){ $('spkOv').classList.remove('show'); render(); updSpkBtn();
 
 // ---------- live recording ----------
 const IN_APP=/FBAN|FBAV|FB_IAB|Messenger|Instagram|\bLine\//i.test(navigator.userAgent);
+const IS_IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let saveAudio=(localStorage.getItem('tr_saveaudio')??(IS_IOS?'0':'1'))==='1';
+function updAudBtn(){ const b=$('audBtn'); if(!b) return; b.textContent=t(saveAudio?'audOn':'audOff'); b.classList.toggle('on',saveAudio); }
+function toggleSaveAudio(){ if(state!=='idle') return; saveAudio=!saveAudio; localStorage.setItem('tr_saveaudio',saveAudio?'1':'0'); updAudBtn(); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let state='idle', rec=null, mr=null, stream=null, chunks=[], base=0, startedAt=0, tick=null;
 let interimText='', sess=0, startMap={}, doneSet={}, lastErr='';
@@ -400,11 +405,13 @@ async function startRec(){
   if(!cur) newNote();
   if(cur.segs.length){ if(!confirm(t('newRecQ'))) return; newNote(); }
   audio.pause();
+  stream=null; mr=null; chunks=[];
+  if(saveAudio){
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}); }
   catch(e){ showWarn(t('micDenied')); return; }
+  }
   showWarn('');
-  chunks=[];
-  try{ mr=new MediaRecorder(stream); mr.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); }; mr.start(1000); }catch(e){ mr=null; }
+  if(stream) try{ mr=new MediaRecorder(stream); mr.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); }; mr.start(1000); }catch(e){ mr=null; }
   base=0; startedAt=performance.now(); state='rec'; interimText=''; startMap={}; doneSet={};
   startSR(); setUI(); render();
   tick=setInterval(()=>{ $('clock').textContent=fmt(elapsed(),true); },100);
@@ -413,7 +420,7 @@ function startSR(){
   sess++; const my=sess;
   rec=new SR(); rec.lang=$('srLang').value; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=1;
   rec.onresult=e=>{
-    let im='';
+    let im='', added=false;
     for(let i=e.resultIndex;i<e.results.length;i++){
       const r=e.results[i], k=my+'-'+i, txt=r[0].transcript;
       if(startMap[k]===undefined) startMap[k]=Math.max(0,elapsed()-1);
@@ -421,10 +428,13 @@ function startSR(){
         if(doneSet[k]) continue; doneSet[k]=1;
         const clean=txt.trim(); if(!clean) continue;
         cur.segs.push({t:startMap[k],end:elapsed(),text:clean.charAt(0).toUpperCase()+clean.slice(1),spk:curSpk,star:false});
-        cur.duration=elapsed(); save();
+        cur.duration=elapsed(); save(); added=true;
       } else im+=txt;
     }
-    interimText=im.trim(); render(); const box=$('transcript'); box.scrollTop=box.scrollHeight;
+    interimText=im.trim();
+    const el=$('interim');
+    if(added||!el) render(); else el.textContent=interimText||t('listening');
+    const box=$('transcript'); box.scrollTop=box.scrollHeight;
   };
   rec.onerror=e=>{ lastErr=e.error; if(e.error==='not-allowed'||e.error==='service-not-allowed'){ showWarn(t('micDenied')); stopRec(); } else if(e.error==='network'){ showWarn(t('netLost')); if(state==='rec') pauseRec(); } };
   rec.onend=()=>{ if(state==='rec' && my===sess){ setTimeout(()=>{ if(state==='rec'&&my===sess){ try{ startSR(); }catch(e){} } },250); } };
