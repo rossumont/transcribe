@@ -234,7 +234,7 @@ const T = {
   upDone:"Done!",upFail:"Could not transcribe: ",netFail:"Needs internet the first time to download the model.",
   elapsed:"Elapsed",newRecQ:"This note already has text. Start a new note for this recording?",
   netLost:"Speech service unavailable (needs internet). Recording paused.",listening:"Listening…",paused:"Paused",
-  fileNote:"Uploaded"},
+  fileNote:"Uploaded",inApp:"You opened this inside another app (e.g. Messenger). Downloads may not work and notes saved here stay inside that app. Tap ••• (top right) → Open in Safari."},
  th:{app:"ถอดเสียง",sub:"แปลงเสียงพูดเป็นข้อความแบบสด",upLang:"ภาษา",L_enUS:"อังกฤษ (อเมริกัน)",L_enGB:"อังกฤษ (บริติช)",L_enAU:"อังกฤษ (ออสเตรเลีย)",L_enIN:"อังกฤษ (อินเดีย)",L_zhCN:"จีน (จีนกลาง ตัวย่อ)",L_zhTW:"จีน (ไต้หวัน ตัวเต็ม)",L_esES:"สเปน (สเปน)",L_esMX:"สเปน (เม็กซิโก)",L_ja:"ญี่ปุ่น",newNote:"โน้ตใหม่",untitled:"โน้ตไม่มีชื่อ",search:"ค้นหาในข้อความ…",
   hl:"ไฮไลต์",speakers:"ผู้พูด",upload:"อัปโหลดไฟล์เสียง",export:"ส่งออก",txt:"ไฟล์ข้อความ (.txt)",srt:"ไฟล์ซับไตเติล (.srt)",copy:"คัดลอกข้อความทั้งหมด",
   audioDl:"ดาวน์โหลดเสียง",addSpk:"เพิ่มผู้พูด",done:"เสร็จ",upTitle:"ถอดเสียงจากไฟล์",
@@ -249,7 +249,7 @@ const T = {
   upDone:"เสร็จแล้ว!",upFail:"ถอดเสียงไม่สำเร็จ: ",netFail:"ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อดาวน์โหลดโมเดล",
   elapsed:"ใช้เวลา",newRecQ:"โน้ตนี้มีข้อความแล้ว จะเริ่มโน้ตใหม่สำหรับการอัดครั้งนี้ไหม?",
   netLost:"บริการถอดเสียงใช้ไม่ได้ (ต้องต่ออินเทอร์เน็ต) หยุดอัดชั่วคราว",listening:"กำลังฟัง…",paused:"หยุดชั่วคราว",
-  fileNote:"อัปโหลด"}
+  fileNote:"อัปโหลด",inApp:"ตอนนี้เปิดอยู่ในแอพอื่น (เช่น Messenger) ดาวน์โหลดอาจไม่ได้ และโน้ตจะถูกเก็บไว้ในแอพนั้น กด ••• (มุมขวาบน) → เปิดใน Safari"}
 };
 let lang = localStorage.getItem('tr_lang') || 'en';
 const t = k => (T[lang][k] ?? T.en[k] ?? k);
@@ -258,7 +258,7 @@ function applyLang(){
   document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));
   document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
   document.getElementById('langBtn').textContent = lang==='en' ? 'ไทย' : 'EN';
-  if(!SR) showWarn(t('noSR'));
+  if(IN_APP) showWarn(t('inApp')); else if(!SR) showWarn(t('noSR'));
   renderList(); render(); updSpkBtn();
 }
 function toggleLang(){ lang = lang==='en'?'th':'en'; localStorage.setItem('tr_lang',lang); applyLang(); }
@@ -273,7 +273,12 @@ function fmt(s, tenth){ s=Math.max(0,s||0); const h=Math.floor(s/3600), m=Math.f
   if(tenth) r+='.'+Math.floor((s*10)%10); return r; }
 function toast(m){ const e=$('toast'); e.textContent=m; e.classList.add('show'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('show'),1800); }
 function showWarn(m){ const w=$('warn'); w.textContent=m; w.style.display=m?'block':'none'; }
-function download(name, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000); }
+function download(name, blob){
+  try{ const f=new File([blob],name,{type:blob.type||'application/octet-stream'});
+    if(navigator.canShare && navigator.canShare({files:[f]})){ navigator.share({files:[f]}).catch(e=>{ if(e&&e.name!=='AbortError') plainDownload(name,blob); }); return; } }catch(e){}
+  plainDownload(name,blob);
+}
+function plainDownload(name, blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000); }
 const safeName = s => (s||'transcript').replace(/[\\/:*?"<>|]+/g,'_').slice(0,60);
 
 // ---------- storage (text: localStorage, audio: IndexedDB) ----------
@@ -288,7 +293,7 @@ const getAudio=id=>idb('readonly',s=>s.get(id));
 const delAudio=id=>idb('readwrite',s=>s.delete(id));
 
 // ---------- notes ----------
-let cur=null, starOnly=false, curSpk=0, audioUrl=null;
+let cur=null, starOnly=false, curSpk=0, audioUrl=null, curBlob=null;
 function newNote(open){
   const n={id:'n'+Date.now()+Math.random().toString(36).slice(2,6),title:'',created:Date.now(),duration:0,speakers:['Speaker 1','Speaker 2'],segs:[],hasAudio:false};
   notes.unshift(n); save(); if(open!==false) openNote(n.id); closeAside(); return n;
@@ -298,9 +303,9 @@ async function openNote(id){
   cur=notes.find(n=>n.id===id); if(!cur) return;
   curSpk=0; $('title').value=cur.title; $('q').value='';
   if(audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl=null; }
-  audio.removeAttribute('src'); audio.load();
+  audio.removeAttribute('src'); audio.load(); curBlob=null;
   $('player').style.display='none';
-  if(cur.hasAudio){ try{ const b=await getAudio(cur.id); if(b){ audioUrl=URL.createObjectURL(b); audio.src=audioUrl; $('player').style.display='flex'; } }catch(e){} }
+  if(cur.hasAudio){ try{ const b=await getAudio(cur.id); if(b){ curBlob=b; audioUrl=URL.createObjectURL(b); audio.src=audioUrl; $('player').style.display='flex'; } }catch(e){} }
   renderList(); render(); updSpkBtn(); closeAside();
 }
 function delNote(id,ev){
@@ -375,6 +380,7 @@ function addSpk(){ cur.speakers.push('Speaker '+(cur.speakers.length+1)); save()
 function closeSpk(){ $('spkOv').classList.remove('show'); render(); updSpkBtn(); }
 
 // ---------- live recording ----------
+const IN_APP=/FBAN|FBAV|FB_IAB|Messenger|Instagram|\bLine\//i.test(navigator.userAgent);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let state='idle', rec=null, mr=null, stream=null, chunks=[], base=0, startedAt=0, tick=null;
 let interimText='', sess=0, startMap={}, doneSet={}, lastErr='';
@@ -436,7 +442,7 @@ function stopRec(){
   if(mr && mr.state!=='inactive'){
     mr.onstop=async()=>{
       const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});
-      if(blob.size){ try{ await putAudio(note.id,blob); note.hasAudio=true; note.audioType=blob.type; save(); if(cur===note){ if(audioUrl) URL.revokeObjectURL(audioUrl); audioUrl=URL.createObjectURL(blob); audio.src=audioUrl; $('player').style.display='flex'; } }catch(e){} }
+      if(blob.size){ try{ await putAudio(note.id,blob); note.hasAudio=true; note.audioType=blob.type; save(); if(cur===note){ if(audioUrl) URL.revokeObjectURL(audioUrl); curBlob=blob; audioUrl=URL.createObjectURL(blob); audio.src=audioUrl; $('player').style.display='flex'; } }catch(e){} }
       stream&&stream.getTracks().forEach(tr=>tr.stop());
     };
     try{ mr.stop(); }catch(e){}
@@ -511,7 +517,7 @@ async function copyAll(){ closeMenus(); const s=lines(); if(!s.length) return to
   try{ await navigator.clipboard.writeText(txt); }catch(e){ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
   toast(t('copied')); }
 async function exportAudio(){ closeMenus(); if(!cur||!cur.hasAudio) return toast(t('noAudio'));
-  const b=await getAudio(cur.id); if(!b) return toast(t('noAudio'));
+  const b=curBlob||await getAudio(cur.id); if(!b) return toast(t('noAudio'));
   const ty=b.type||''; const ext=b.name?b.name.split('.').pop():(ty.includes('mp4')?'m4a':ty.includes('ogg')?'ogg':'webm');
   download(safeName(cur.title)+'.'+ext,b); }
 function toggleMenu(e){ e.stopPropagation(); $('expMenu').classList.toggle('open'); }
