@@ -19,12 +19,15 @@ header small{color:var(--mute);font-size:12px}
 .btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:7px 12px;font-size:14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .btn:hover{border-color:#c5cad6}
 .btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.danger{background:var(--rec);color:#fff;border-color:var(--rec)}
 .btn.on{background:var(--accent2);border-color:var(--accent);color:var(--accent)}
 .icon{padding:7px 10px}
 .wrap{flex:1;display:flex;min-height:0}
 aside{width:270px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 aside .top{padding:12px;border-bottom:1px solid var(--line)}
-aside .top .btn{width:100%;justify-content:center}
+aside .top>.btn{width:100%;justify-content:center}
+#bkBar{font-size:12px;margin-top:8px;padding:6px 8px;border-radius:8px;background:#eef6f1;color:#1f6b45}
+#bkBar.old{background:#fff4e5;color:#8a5300;border:1px solid #f5c98b}
 #noteList{overflow:auto;flex:1;padding:6px}
 .ni{padding:10px 12px;border-radius:10px;cursor:pointer;margin-bottom:2px;position:relative}
 .ni:hover{background:#f2f4f8}
@@ -116,7 +119,14 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
 
 <div class="wrap">
   <aside id="aside">
-    <div class="top"><button class="btn pri" onclick="newNote(true)">＋ <span data-i="newNote">New note</span></button></div>
+    <div class="top"><button class="btn pri" onclick="newNote(true)">＋ <span data-i="newNote">New note</span></button>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button class="btn" style="flex:1;justify-content:center" onclick="doBackup()">⤓ <span data-i="backup">Backup</span></button>
+        <button class="btn" style="flex:1;justify-content:center" onclick="$('restoreFile').click()">⤒ <span data-i="restore">Restore</span></button>
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="onRestore(this)">
+      </div>
+      <div id="bkBar"></div>
+    </div>
     <div id="noteList"></div>
     <footer>Data stays on this device</footer>
   </aside>
@@ -139,13 +149,22 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
         <option value="es-ES" data-i="L_esES">Spanish (Spain)</option>
         <option value="es-MX" data-i="L_esMX">Spanish (Mexico)</option>
         <option value="ja-JP" data-i="L_ja">Japanese</option>
+        <option value="th-TH" data-i="L_th">Thai</option>
       </select>
       <button class="btn" id="audBtn" onclick="toggleSaveAudio()"></button>
       <button class="btn" onclick="openSpk()">🗣 <span data-i="speakers">Speakers</span></button>
       <button class="btn" onclick="document.getElementById('file').click()">⬆ <span data-i="upload">Upload audio</span></button>
       <input type="file" id="file" accept="audio/*,video/*" hidden onchange="onFile(this)">
+      <div class="menu" id="aiMenu">
+        <button class="btn" onclick="toggleMenu(event,'aiMenu')">✨ <span data-i="ai">Summarize / Translate</span></button>
+        <div class="dd">
+          <button onclick="copyAI('sum')" data-i="aiSum">Copy with summary request</button>
+          <button onclick="copyAI('tr')" data-i="aiTr">Copy with translation request</button>
+          <button onclick="copyAI('both')" data-i="aiBoth">Copy with summary + translation request</button>
+        </div>
+      </div>
       <div class="menu" id="expMenu">
-        <button class="btn" onclick="toggleMenu(event)">⤓ <span data-i="export">Export</span></button>
+        <button class="btn" onclick="toggleMenu(event,'expMenu')">⤓ <span data-i="export">Export</span></button>
         <div class="dd">
           <button onclick="exportTxt()" data-i="txt">Text file (.txt)</button>
           <button onclick="exportSrt()" data-i="srt">Subtitles (.srt)</button>
@@ -194,6 +213,7 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
     <h3 data-i="upTitle">Transcribe audio file</h3>
     <div id="upFileName" style="color:var(--mute);font-size:14px;word-break:break-all"></div>
     <div style="font-size:14px;margin-top:8px"><span data-i="upLang">Language</span>: <b id="upLangName"></b></div>
+    <div id="thHint" class="warn" style="margin:8px 0 0" data-i="thHint"></div>
     <div id="upSetup">
       <p style="font-size:14px;line-height:1.6" data-i="upInfo">Runs entirely on this device. The first time, the speech model is downloaded (once) — then it is reused.</p>
       <label style="font-size:14px"><span data-i="quality">Quality</span>:
@@ -216,12 +236,20 @@ footer{font-size:11px;color:var(--mute);text-align:center;padding:4px}
   </div>
 </div>
 
+<div class="ov" id="dlgOv">
+  <div class="box">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgMsg" style="font-size:15px;line-height:1.6;white-space:pre-line"></div>
+    <div id="dlgBtns" style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap;justify-content:flex-end"></div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
 // ---------- language ----------
 const T = {
- en:{app:"Transcribe",sub:"Live speech-to-text notes",upLang:"Language",audOn:"🎙 Save audio: On",audOff:"🎙 Save audio: Off",L_enUS:"English (US)",L_enGB:"English (UK)",L_enAU:"English (Australia)",L_enIN:"English (India)",L_zhCN:"Chinese (Mandarin, Simplified)",L_zhTW:"Chinese (Taiwan, Traditional)",L_esES:"Spanish (Spain)",L_esMX:"Spanish (Mexico)",L_ja:"Japanese",newNote:"New note",untitled:"Untitled note",search:"Search transcript…",
+ en:{app:"Transcribe",sub:"Live speech-to-text notes",upLang:"Language",backup:"Backup",restore:"Restore",bkLast:"Last backup: ",bkNever:"Never backed up",bkOld:" — please back up",bkNote:"Backup saves the text of every note (not audio).",rsT:"Restore backup",rsBad:"This is not a Transcribe backup file.",rsSum:"Backup from {d}\n{n} notes in file — {new} new, {dup} already here.\n\nMerge: add only the new notes, keep everything here.\nReplace: this device will have exactly the notes in the file; other notes here are deleted.",rsMerge:"Merge (skip duplicates)",rsReplace:"Replace",rsDone:"Restored: {n} notes added",rsRepDone:"Replaced with {n} notes",ai:"Summarize / Translate",aiSum:"Copy with summary request",aiTr:"Copy with translation request",aiBoth:"Copy with summary + translation request",aiDone:"Copied — paste into an AI chat (e.g. Claude)",audOn:"🎙 Save audio: On",audOff:"🎙 Save audio: Off",L_enUS:"English (US)",L_enGB:"English (UK)",L_enAU:"English (Australia)",L_enIN:"English (India)",L_zhCN:"Chinese (Mandarin, Simplified)",L_zhTW:"Chinese (Taiwan, Traditional)",L_esES:"Spanish (Spain)",L_esMX:"Spanish (Mexico)",L_ja:"Japanese",L_th:"Thai",thHint:"Thai from audio files is less accurate — choose \"More accurate\". For better results, play the file aloud and use live recording instead.",newNote:"New note",untitled:"Untitled note",search:"Search transcript…",
   hl:"Highlights",speakers:"Speakers",upload:"Upload audio",export:"Export",txt:"Text file (.txt)",srt:"Subtitles (.srt)",copy:"Copy all text",
   audioDl:"Download audio",addSpk:"Add speaker",done:"Done",upTitle:"Transcribe audio file",
   upInfo:"Runs entirely on this device. The first time, the speech model is downloaded (once) — then it is reused.",
@@ -230,13 +258,13 @@ const T = {
   noMatch:"No matching lines.",words:"words",lines:"lines",speaker:"Speaker",
   noSR:"Live transcription needs Chrome, Edge or Safari. You can still upload audio files.",
   micDenied:"Microphone access was blocked. Allow the microphone for this site in your browser settings, then try again.",
-  delQ:"Delete this note? This cannot be undone.",copied:"Copied",noAudio:"No audio saved for this note",nothing:"Nothing to export yet",
+  delQ:"This note and its audio will be deleted. This cannot be undone.",delT:"Delete note?",del:"Delete",newRecT:"Start a new note?",newRecOk:"New note",copied:"Copied",noAudio:"No audio saved for this note",nothing:"Nothing to export yet",
   loadModel:"Downloading speech model…",decoding:"Reading audio file…",transcribing:"Transcribing… (long files take a while — keep this page open)",
   upDone:"Done!",upFail:"Could not transcribe: ",netFail:"Needs internet the first time to download the model.",
   elapsed:"Elapsed",newRecQ:"This note already has text. Start a new note for this recording?",
   netLost:"Speech service unavailable (needs internet). Recording paused.",listening:"Listening…",paused:"Paused",
   fileNote:"Uploaded",inApp:"You opened this inside another app (e.g. Messenger). Downloads may not work and notes saved here stay inside that app. Tap ••• (top right) → Open in Safari."},
- th:{app:"ถอดเสียง",sub:"แปลงเสียงพูดเป็นข้อความแบบสด",upLang:"ภาษา",audOn:"🎙 เก็บเสียง: เปิด",audOff:"🎙 เก็บเสียง: ปิด",L_enUS:"อังกฤษ (อเมริกัน)",L_enGB:"อังกฤษ (บริติช)",L_enAU:"อังกฤษ (ออสเตรเลีย)",L_enIN:"อังกฤษ (อินเดีย)",L_zhCN:"จีน (จีนกลาง ตัวย่อ)",L_zhTW:"จีน (ไต้หวัน ตัวเต็ม)",L_esES:"สเปน (สเปน)",L_esMX:"สเปน (เม็กซิโก)",L_ja:"ญี่ปุ่น",newNote:"โน้ตใหม่",untitled:"โน้ตไม่มีชื่อ",search:"ค้นหาในข้อความ…",
+ th:{app:"ถอดเสียง",sub:"แปลงเสียงพูดเป็นข้อความแบบสด",upLang:"ภาษา",backup:"สำรอง",restore:"กู้คืน",bkLast:"สำรองล่าสุดเมื่อ ",bkNever:"ยังไม่เคยสำรองข้อมูล",bkOld:" — ควรสำรองแล้ว",bkNote:"การสำรองเก็บข้อความทุกโน้ต (ไม่รวมไฟล์เสียง)",rsT:"กู้คืนข้อมูล",rsBad:"ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอพถอดเสียง",rsSum:"ไฟล์สำรองเมื่อ {d}\nในไฟล์มี {n} โน้ต — ใหม่ {new} โน้ต, มีอยู่แล้ว {dup} โน้ต\n\nรวม: เพิ่มเฉพาะโน้ตใหม่ ของเดิมในเครื่องอยู่ครบ\nแทนที่: ในเครื่องจะเหลือเฉพาะโน้ตในไฟล์ โน้ตอื่นในเครื่องจะถูกลบ",rsMerge:"รวม (ข้ามซ้ำ)",rsReplace:"แทนที่",rsDone:"กู้คืนแล้ว: เพิ่ม {n} โน้ต",rsRepDone:"แทนที่แล้ว: {n} โน้ต",ai:"สรุป / แปล",aiSum:"คัดลอกพร้อมคำสั่งสรุป",aiTr:"คัดลอกพร้อมคำสั่งแปล",aiBoth:"คัดลอกพร้อมคำสั่งสรุป + แปล",aiDone:"คัดลอกแล้ว — นำไปวางในแชท AI (เช่น Claude)",audOn:"🎙 เก็บเสียง: เปิด",audOff:"🎙 เก็บเสียง: ปิด",L_enUS:"อังกฤษ (อเมริกัน)",L_enGB:"อังกฤษ (บริติช)",L_enAU:"อังกฤษ (ออสเตรเลีย)",L_enIN:"อังกฤษ (อินเดีย)",L_zhCN:"จีน (จีนกลาง ตัวย่อ)",L_zhTW:"จีน (ไต้หวัน ตัวเต็ม)",L_esES:"สเปน (สเปน)",L_esMX:"สเปน (เม็กซิโก)",L_ja:"ญี่ปุ่น",L_th:"ไทย",thHint:"ภาษาไทยจากไฟล์เสียงจะแม่นน้อยกว่า — แนะนำให้เลือก \"แม่นยำกว่า\" ถ้าอยากได้ผลดีกว่า ให้เปิดไฟล์ออกลำโพงแล้วใช้การถอดสดแทน",newNote:"โน้ตใหม่",untitled:"โน้ตไม่มีชื่อ",search:"ค้นหาในข้อความ…",
   hl:"ไฮไลต์",speakers:"ผู้พูด",upload:"อัปโหลดไฟล์เสียง",export:"ส่งออก",txt:"ไฟล์ข้อความ (.txt)",srt:"ไฟล์ซับไตเติล (.srt)",copy:"คัดลอกข้อความทั้งหมด",
   audioDl:"ดาวน์โหลดเสียง",addSpk:"เพิ่มผู้พูด",done:"เสร็จ",upTitle:"ถอดเสียงจากไฟล์",
   upInfo:"ประมวลผลในเครื่องนี้ทั้งหมด ครั้งแรกจะดาวน์โหลดโมเดลเสียง (ครั้งเดียว) ครั้งต่อไปใช้ซ้ำได้เลย",
@@ -245,7 +273,7 @@ const T = {
   noMatch:"ไม่พบบรรทัดที่ตรงกัน",words:"คำ",lines:"บรรทัด",speaker:"ผู้พูด",
   noSR:"การถอดเสียงสดต้องใช้ Chrome, Edge หรือ Safari แต่ยังอัปโหลดไฟล์เสียงได้",
   micDenied:"ไมโครโฟนถูกบล็อก ให้อนุญาตไมค์สำหรับเว็บนี้ในการตั้งค่าเบราว์เซอร์ แล้วลองใหม่",
-  delQ:"ลบโน้ตนี้? ลบแล้วกู้คืนไม่ได้",copied:"คัดลอกแล้ว",noAudio:"โน้ตนี้ไม่มีไฟล์เสียง",nothing:"ยังไม่มีข้อความให้ส่งออก",
+  delQ:"โน้ตนี้และไฟล์เสียงจะถูกลบ ลบแล้วกู้คืนไม่ได้",delT:"ลบโน้ต?",del:"ลบ",newRecT:"เริ่มโน้ตใหม่?",newRecOk:"โน้ตใหม่",copied:"คัดลอกแล้ว",noAudio:"โน้ตนี้ไม่มีไฟล์เสียง",nothing:"ยังไม่มีข้อความให้ส่งออก",
   loadModel:"กำลังดาวน์โหลดโมเดลเสียง…",decoding:"กำลังอ่านไฟล์เสียง…",transcribing:"กำลังถอดเสียง… (ไฟล์ยาวใช้เวลานาน อย่าปิดหน้านี้)",
   upDone:"เสร็จแล้ว!",upFail:"ถอดเสียงไม่สำเร็จ: ",netFail:"ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อดาวน์โหลดโมเดล",
   elapsed:"ใช้เวลา",newRecQ:"โน้ตนี้มีข้อความแล้ว จะเริ่มโน้ตใหม่สำหรับการอัดครั้งนี้ไหม?",
@@ -260,7 +288,7 @@ function applyLang(){
   document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
   document.getElementById('langBtn').textContent = lang==='en' ? 'ไทย' : 'EN';
   if(IN_APP) showWarn(t('inApp')); else if(!SR) showWarn(t('noSR'));
-  renderList(); render(); updSpkBtn(); updAudBtn();
+  renderList(); render(); updSpkBtn(); updAudBtn(); updBk();
 }
 function toggleLang(){ lang = lang==='en'?'th':'en'; localStorage.setItem('tr_lang',lang); applyLang(); }
 
@@ -272,6 +300,13 @@ const esc = s => s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':
 function fmt(s, tenth){ s=Math.max(0,s||0); const h=Math.floor(s/3600), m=Math.floor(s/60)%60, x=Math.floor(s%60);
   let r=(h?h+':'+String(m).padStart(2,'0'):String(m).padStart(2,'0'))+':'+String(x).padStart(2,'0');
   if(tenth) r+='.'+Math.floor((s*10)%10); return r; }
+// in-app dialog: buttons = [{label, value, cls}] → resolves with the value of the button pressed
+function dialog(title,msg,buttons){ return new Promise(res=>{
+  $('dlgTitle').textContent=title; $('dlgMsg').textContent=msg; const B=$('dlgBtns'); B.innerHTML='';
+  buttons.forEach(b=>{ const e=document.createElement('button'); e.className='btn '+(b.cls||''); e.textContent=b.label; e.onclick=()=>{ $('dlgOv').classList.remove('show'); res(b.value); }; B.appendChild(e); });
+  $('dlgOv').classList.add('show');
+}); }
+const ask=(title,msg,okLabel,danger)=>dialog(title,msg,[{label:t('cancel'),value:false},{label:okLabel,value:true,cls:danger?'danger':'pri'}]);
 function toast(m){ const e=$('toast'); e.textContent=m; e.classList.add('show'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('show'),1800); }
 function showWarn(m){ const w=$('warn'); w.textContent=m; w.style.display=m?'block':'none'; }
 function download(name, blob){
@@ -309,9 +344,10 @@ async function openNote(id){
   if(cur.hasAudio){ try{ const b=await getAudio(cur.id); if(b){ curBlob=b; audioUrl=URL.createObjectURL(b); audio.src=audioUrl; $('player').style.display='flex'; } }catch(e){} }
   renderList(); render(); updSpkBtn(); closeAside();
 }
-function delNote(id,ev){
+async function delNote(id,ev){
   ev.stopPropagation(); if(state!=='idle') return;
-  if(!confirm(t('delQ'))) return;
+  const n=notes.find(x=>x.id===id);
+  if(!await ask(t('delT'),'“'+((n&&n.title)||t('untitled'))+'”\n'+t('delQ'),t('del'),true)) return;
   notes=notes.filter(n=>n.id!==id); save(); delAudio(id).catch(()=>{});
   if(cur&&cur.id===id){ if(!notes.length) newNote(false); openNote(notes[0].id); } else renderList();
 }
@@ -330,10 +366,15 @@ function toggleAside(){ $('aside').classList.toggle('open'); }
 function closeAside(){ $('aside').classList.remove('open'); }
 
 // ---------- transcript render ----------
+let segmenter=null; try{ if(window.Intl&&Intl.Segmenter) segmenter=new Intl.Segmenter(undefined,{granularity:'word'}); }catch(e){}
+function countWords(txt){
+  if(segmenter){ let n=0; for(const g of segmenter.segment(txt)) if(g.isWordLike) n++; return n; }
+  return (txt.match(/[\u3040-\u30ff\u3400-\u9fff]|[^\s\u3040-\u30ff\u3400-\u9fff]+/g)||[]).length;
+}
 function render(){
   const box=$('transcript'); if(!cur){ box.innerHTML=''; return; }
   const q=$('q').value.trim().toLowerCase();
-  const words=cur.segs.reduce((a,s)=>a+(s.text.match(/[\u3040-\u30ff\u3400-\u9fff]|[^\s\u3040-\u30ff\u3400-\u9fff]+/g)||[]).length,0);
+  const words=cur.segs.reduce((a,s)=>a+countWords(s.text),0);
   const dt=new Date(cur.created).toLocaleString(lang==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short'});
   $('meta').textContent=`${dt} · ${fmt(cur.duration)} · ${words} ${t('words')} · ${cur.segs.length} ${t('lines')}`;
   box.innerHTML='';
@@ -403,7 +444,7 @@ function setUI(){
 async function startRec(){
   if(!SR){ showWarn(t('noSR')); return; }
   if(!cur) newNote();
-  if(cur.segs.length){ if(!confirm(t('newRecQ'))) return; newNote(); }
+  if(cur.segs.length){ if(!await ask(t('newRecT'),t('newRecQ'),t('newRecOk'))) return; newNote(); }
   audio.pause();
   stream=null; mr=null; chunks=[];
   if(saveAudio){
@@ -464,7 +505,7 @@ function stopRec(){
 // ---------- upload + Whisper (runs in browser) ----------
 let pendingFile=null, whisper={}, upTimer=null;
 function onFile(inp){ const f=inp.files[0]; inp.value=''; if(!f||state!=='idle') return; pendingFile=f;
-  $('upFileName').textContent=f.name; const sl=$('srLang'); $('upLangName').textContent=sl.options[sl.selectedIndex].text; $('upSetup').style.display='block'; $('upRun').style.display='none'; $('upOv').classList.add('show'); }
+  $('upFileName').textContent=f.name; const sl=$('srLang'); $('upLangName').textContent=sl.options[sl.selectedIndex].text; $('thHint').style.display=sl.value==='th-TH'?'block':'none'; $('upSetup').style.display='block'; $('upRun').style.display='none'; $('upOv').classList.add('show'); }
 function closeUp(){ $('upOv').classList.remove('show'); clearInterval(upTimer); }
 function upStatus(msg,pct){ $('upStatus').textContent=msg; const b=$('upBar'); if(pct==null){ b.classList.add('ind'); b.firstElementChild.style.width=''; } else { b.classList.remove('ind'); b.firstElementChild.style.width=pct+'%'; } }
 async function decode16k(file){
@@ -480,7 +521,7 @@ async function runWhisper(){
   const f=pendingFile; if(!f) return;
   const lc=$('srLang').value.slice(0,2), isEn=lc==='en';
   const model=isEn?$('model').value:$('model').value.replace('.en','');
-  const wLang={zh:'chinese',es:'spanish',ja:'japanese'}[lc];
+  const wLang={zh:'chinese',es:'spanish',ja:'japanese',th:'thai'}[lc];
   $('upSetup').style.display='none'; $('upRun').style.display='block';
   const t0=Date.now(); clearInterval(upTimer); upTimer=setInterval(()=>$('upTime').textContent=t('elapsed')+' '+fmt((Date.now()-t0)/1000),500);
   try{
@@ -512,6 +553,36 @@ async function runWhisper(){
   }
 }
 
+// ---------- backup / restore ----------
+const fmtDT=ms=>new Date(ms).toLocaleString(lang==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short'});
+function updBk(){ const el=$('bkBar'); if(!el) return; const last=+localStorage.getItem('tr_lastbackup')||0;
+  const hasData=notes.some(n=>n.segs&&n.segs.length); const old=!last?hasData:(Date.now()-last>7*864e5);
+  el.textContent=(last?t('bkLast')+fmtDT(last):t('bkNever'))+(old?t('bkOld'):''); el.title=t('bkNote'); el.classList.toggle('old',old); }
+function doBackup(){
+  const data={app:'transcribe',version:1,exported:Date.now(),notes:notes};
+  const d=new Date(), ymd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  download('transcribe-backup-'+ymd+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+  localStorage.setItem('tr_lastbackup',String(Date.now())); updBk(); }
+function normNote(n){ if(!n||typeof n!=='object'||!n.id) return null;
+  return {id:String(n.id),title:n.title||'',created:+n.created||Date.now(),duration:+n.duration||0,
+    speakers:Array.isArray(n.speakers)&&n.speakers.length?n.speakers.map(String):['Speaker 1','Speaker 2'],
+    segs:Array.isArray(n.segs)?n.segs.filter(x=>x&&x.text).map(x=>({t:+x.t||0,end:+x.end||0,text:String(x.text),spk:+x.spk||0,star:!!x.star})):[],
+    hasAudio:false,audioType:n.audioType}; }
+async function onRestore(inp){ const f=inp.files[0]; inp.value=''; if(!f||state!=='idle') return;
+  let data; try{ data=JSON.parse(await f.text()); }catch(e){ data=null; }
+  const raw=Array.isArray(data)?data:(data&&Array.isArray(data.notes)?data.notes:null); // older backups: plain list also accepted
+  const list=raw?raw.map(normNote).filter(Boolean):[];
+  if(!raw){ await dialog(t('rsT'),t('rsBad'),[{label:'OK',value:1,cls:'pri'}]); return; }
+  const have=new Set(notes.map(n=>n.id)); const fresh=list.filter(n=>!have.has(n.id));
+  const msg=t('rsSum').replace('{d}',data.exported?fmtDT(data.exported):f.name).replace('{n}',list.length).replace('{new}',fresh.length).replace('{dup}',list.length-fresh.length);
+  const choice=await dialog(t('rsT'),msg,[{label:t('cancel'),value:0},{label:t('rsReplace'),value:'rep',cls:'danger'},{label:t('rsMerge'),value:'merge',cls:'pri'}]);
+  if(!choice) return;
+  const markAudio=async arr=>{ for(const n of arr){ try{ n.hasAudio=!!(await getAudio(n.id)); }catch(e){ n.hasAudio=false; } } };
+  if(choice==='merge'){ await markAudio(fresh); notes=notes.concat(fresh); toast(t('rsDone').replace('{n}',fresh.length)); }
+  else { await markAudio(list); const keep=new Set(list.map(n=>n.id)); notes.filter(n=>!keep.has(n.id)).forEach(n=>delAudio(n.id).catch(()=>{})); notes=list; toast(t('rsRepDone').replace('{n}',list.length)); }
+  notes.sort((a,b)=>b.created-a.created); if(!notes.length) newNote(false);
+  save(); openNote((notes.find(n=>cur&&n.id===cur.id)||notes[0]).id); updBk(); }
+
 // ---------- export ----------
 function lines(){ return cur?cur.segs:[]; }
 function exportTxt(){ closeMenus(); const s=lines(); if(!s.length) return toast(t('nothing'));
@@ -530,8 +601,25 @@ async function exportAudio(){ closeMenus(); if(!cur||!cur.hasAudio) return toast
   const b=curBlob||await getAudio(cur.id); if(!b) return toast(t('noAudio'));
   const ty=b.type||''; const ext=b.name?b.name.split('.').pop():(ty.includes('mp4')?'m4a':ty.includes('ogg')?'ogg':'webm');
   download(safeName(cur.title)+'.'+ext,b); }
-function toggleMenu(e){ e.stopPropagation(); $('expMenu').classList.toggle('open'); }
-function closeMenus(){ $('expMenu').classList.remove('open'); }
+const AIP={
+ th:{
+  note:'หมายเหตุ: ข้อความนี้ได้จากการถอดเสียงอัตโนมัติ อาจมีคำที่ฟังผิด ให้ตีความจากบริบท',
+  sum:'อ่านข้อความถอดเสียงด้านล่างจากภาษาต้นฉบับ แล้วสรุปเป็นภาษาไทย ดังนี้\n1. ภาพรวม (3–5 บรรทัด)\n2. ประเด็นสำคัญ\n3. ข้อสรุป / ข้อตกลง\n4. สิ่งที่ต้องทำต่อ (ใคร ทำอะไร ถ้ามี)',
+  tr:'แปลข้อความถอดเสียงด้านล่างเป็นภาษาไทยทั้งหมด ครบทุกบรรทัด ไม่ต้องย่อ คงชื่อผู้พูดไว้หน้าแต่ละบรรทัด ใช้ภาษาไทยที่อ่านเป็นธรรมชาติ',
+  both:'ทำ 2 ส่วนจากข้อความถอดเสียงด้านล่าง\nส่วนที่ 1 — สรุปเป็นภาษาไทย โดยอ่านจากภาษาต้นฉบับ: ภาพรวม 3–5 บรรทัด, ประเด็นสำคัญ, ข้อสรุป/ข้อตกลง, สิ่งที่ต้องทำต่อ\nส่วนที่ 2 — แปลเป็นภาษาไทยทั้งหมด ครบทุกบรรทัด ไม่ต้องย่อ คงชื่อผู้พูดไว้'},
+ en:{
+  note:'Note: this is an automatic transcript and may contain misheard words — interpret from context.',
+  sum:'Read the transcript below in its original language and summarize it in English:\n1. Overview (3–5 lines)\n2. Key points\n3. Conclusions / decisions\n4. Action items (who does what, if any)',
+  tr:'Translate the whole transcript below into English, every line, no shortening. Keep the speaker name at the start of each line.',
+  both:'Do two parts from the transcript below.\nPart 1 — Summary in English, read from the original language: overview (3–5 lines), key points, conclusions/decisions, action items.\nPart 2 — Full English translation, every line, no shortening, keep speaker names.'}
+};
+async function copyAI(kind){ closeMenus(); const s=lines(); if(!s.length) return toast(t('nothing'));
+  const P=AIP[lang]; const body=s.map(x=>`${cur.speakers[x.spk]||''}: ${x.text}`).join('\n');
+  const txt=`${P[kind]}\n${P.note}\n\n--- ${cur.title||t('untitled')} ---\n${body}`;
+  try{ await navigator.clipboard.writeText(txt); }catch(e){ const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(t('aiDone')); }
+function toggleMenu(e,id){ e.stopPropagation(); const m=$(id), o=m.classList.contains('open'); closeMenus(); if(!o) m.classList.add('open'); }
+function closeMenus(){ document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open')); }
 document.addEventListener('click',closeMenus);
 
 // keyboard: space = record/pause when not typing
